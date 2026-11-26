@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">OptiCache</string>
+    <string name="accessibility_service_label">پاک‌سازی هوشمند کش (OptiCache)</string>
+    <string name="accessibility_service_description">فقط زمانی که شما پاک‌سازی را شروع کنید، وارد صفحه اطلاعات برنامه در تنظیمات شده و گزینه «پاک کردن حافظه پنهان / Clear cache» را می‌زند. هرگز روی «پاک کردن داده‌ها» کلیک نمی‌کند و در حالت عادی هیچ مصرف باتری ندارد.</string>
+</resources>

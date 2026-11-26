@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">OptiCache</string>
+    <string name="accessibility_service_label">OptiCache Smart Cleaner</string>
+    <string name="accessibility_service_description">Automates tapping "Clear cache" inside Android Settings only when you start a clean in OptiCache. Never touches "Clear data" and remains idle with zero battery drain when not cleaning.</string>
+</resources>
