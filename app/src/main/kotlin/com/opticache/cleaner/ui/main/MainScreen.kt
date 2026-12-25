@@ -350,9 +350,9 @@ internal fun MainScreenContent(
                 ) {
                     Text(
                         text = if (isFa) {
-                            "OptiCache v1.1.0 • ساخته‌شده توسط AshkanTheFirst"
+                            "OptiCache v1.1.1 • ساخته‌شده توسط AshkanTheFirst"
                         } else {
-                            "OptiCache v1.1.0 • Crafted by AshkanTheFirst"
+                            "OptiCache v1.1.1 • Crafted by AshkanTheFirst"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
