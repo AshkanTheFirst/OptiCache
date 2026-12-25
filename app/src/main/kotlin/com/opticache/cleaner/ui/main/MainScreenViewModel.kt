@@ -202,6 +202,19 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startCleaning() {
         val state = _uiState.value
+        if (!com.opticache.cleaner.accessibility.CacheCleanerAccessibilityService.isConnected) {
+            refreshPermissions()
+            _uiState.update {
+                it.copy(
+                    errorMessage = if (it.isPersian) {
+                        "سرویس دسترسی‌پذیری متصل نیست؛ لطفاً آن را یک بار خاموش و روشن کنید."
+                    } else {
+                        "Accessibility service is not connected yet. Toggle it off and on in Settings."
+                    },
+                )
+            }
+            return
+        }
         val targets = state.apps
             .filter { it.isSelected && !it.isWhitelisted }
             .let { list ->

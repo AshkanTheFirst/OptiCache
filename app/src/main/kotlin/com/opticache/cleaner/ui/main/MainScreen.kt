@@ -223,6 +223,26 @@ internal fun MainScreenContent(
                 )
             }
 
+            if (!uiState.errorMessage.isNullOrBlank()) {
+                item(key = "error_banner") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                        ),
+                    ) {
+                        Text(
+                            text = uiState.errorMessage,
+                            modifier = Modifier.padding(14.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
             if (!uiState.permissions.hasUsageStats || !uiState.permissions.hasAccessibility || !uiState.permissions.hasOverlay) {
                 item(key = "permissions") {
                     PermissionsCard(
@@ -330,9 +350,9 @@ internal fun MainScreenContent(
                 ) {
                     Text(
                         text = if (isFa) {
-                            "OptiCache v1.0.0 • ساخته‌شده توسط AshkanTheFirst"
+                            "OptiCache v1.1.0 • ساخته‌شده توسط AshkanTheFirst"
                         } else {
-                            "OptiCache v1.0.0 • Crafted by AshkanTheFirst"
+                            "OptiCache v1.1.0 • Crafted by AshkanTheFirst"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),

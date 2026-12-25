@@ -1,3 +1,5 @@
+// Copyright (c) 2026 AshkanTheFirst (https://github.com/AshkanTheFirst). All Rights Reserved.
+
 package com.opticache.cleaner.accessibility
 
 import org.junit.Assert.assertEquals
@@ -51,6 +53,80 @@ class SettingsNodeMatcherTest {
         val result = SettingsNodeMatcher.findStorageRowAction(root)
         assertTrue(result is MatchResult.ClickTarget)
         assertEquals(listOf(0), (result as MatchResult.ClickTarget).nodePath)
+    }
+
+    @Test
+    fun findStorageRowAction_ignoresSummaryView_matchesExactTitle() {
+        val root = UiNodeSnapshot(
+            children = listOf(
+                UiNodeSnapshot(
+                    isClickable = true,
+                    children = listOf(
+                        UiNodeSnapshot(viewId = "android:id/title", text = "Other row", isClickable = false),
+                        UiNodeSnapshot(viewId = "android:id/summary", text = "Uses external storage", isClickable = false),
+                    ),
+                ),
+                UiNodeSnapshot(
+                    isClickable = true,
+                    children = listOf(
+                        UiNodeSnapshot(viewId = "android:id/title", text = "Storage", isClickable = false),
+                        UiNodeSnapshot(viewId = "android:id/summary", text = "347 MB/16 GB of internal storage used", isClickable = false),
+                    ),
+                ),
+            ),
+        )
+
+        val result = SettingsNodeMatcher.findStorageRowAction(root)
+        assertTrue(result is MatchResult.ClickTarget)
+        assertEquals(listOf(1), (result as MatchResult.ClickTarget).nodePath)
+    }
+
+    @Test
+    fun matchAppHeader_detectsMatchMismatchAndUnknown() {
+        val chromeScreen = UiNodeSnapshot(
+            children = listOf(
+                UiNodeSnapshot(viewId = "com.android.settings:id/entity_header_title", text = "Chrome"),
+            ),
+        )
+        assertEquals(AppMatchStatus.MATCH, SettingsNodeMatcher.matchAppHeader(chromeScreen, "Chrome"))
+        assertEquals(AppMatchStatus.MISMATCH, SettingsNodeMatcher.matchAppHeader(chromeScreen, "YouTube"))
+
+        val noHeader = UiNodeSnapshot(
+            children = listOf(
+                UiNodeSnapshot(text = "Storage"),
+            ),
+        )
+        assertEquals(AppMatchStatus.UNKNOWN, SettingsNodeMatcher.matchAppHeader(noHeader, "Chrome"))
+    }
+
+    @Test
+    fun isStorageCalculating_detectsEnglishAndPersian() {
+        val computing = UiNodeSnapshot(children = listOf(UiNodeSnapshot(text = "Computing...")))
+        val computingFa = UiNodeSnapshot(children = listOf(UiNodeSnapshot(text = "در حال محاسبه...")))
+        val ready = UiNodeSnapshot(children = listOf(UiNodeSnapshot(text = "43.50 MB")))
+
+        assertTrue(SettingsNodeMatcher.isStorageCalculating(computing))
+        assertTrue(SettingsNodeMatcher.isStorageCalculating(computingFa))
+        assertFalse(SettingsNodeMatcher.isStorageCalculating(ready))
+    }
+
+    @Test
+    fun isCacheDisplayedZero_distinguishesZeroFromNonZero() {
+        val zeroScreen = UiNodeSnapshot(
+            children = listOf(
+                UiNodeSnapshot(viewId = "android:id/title", text = "Cache"),
+                UiNodeSnapshot(viewId = "android:id/summary", text = "0.00 B"),
+            ),
+        )
+        val nonZeroScreen = UiNodeSnapshot(
+            children = listOf(
+                UiNodeSnapshot(viewId = "android:id/title", text = "Cache"),
+                UiNodeSnapshot(viewId = "android:id/summary", text = "43.50 MB"),
+            ),
+        )
+
+        assertTrue(SettingsNodeMatcher.isCacheDisplayedZero(zeroScreen))
+        assertFalse(SettingsNodeMatcher.isCacheDisplayedZero(nonZeroScreen))
     }
 
     @Test

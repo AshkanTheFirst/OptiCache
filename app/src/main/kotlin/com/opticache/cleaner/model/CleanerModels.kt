@@ -16,22 +16,22 @@ enum class SpeedProfile(
 ) {
     TURBO(
         stepDelayMs = 60L,
-        postClickSettleMs = 180L,
-        perAppTimeoutMs = 2000L,
+        postClickSettleMs = 1500L,
+        perAppTimeoutMs = 5000L,
         labelEn = "Turbo",
         labelFa = "توربو (سریع)",
     ),
     BALANCED(
-        stepDelayMs = 110L,
-        postClickSettleMs = 260L,
-        perAppTimeoutMs = 2800L,
+        stepDelayMs = 90L,
+        postClickSettleMs = 2200L,
+        perAppTimeoutMs = 7000L,
         labelEn = "Balanced",
         labelFa = "متعادل",
     ),
     SAFE(
-        stepDelayMs = 180L,
-        postClickSettleMs = 380L,
-        perAppTimeoutMs = 4200L,
+        stepDelayMs = 140L,
+        postClickSettleMs = 3200L,
+        perAppTimeoutMs = 10000L,
         labelEn = "Safe",
         labelFa = "ایمن (گوشی‌های کند)",
     ),
@@ -43,6 +43,7 @@ enum class CacheThreshold(
     val labelFa: String,
 ) {
     ANY(1L, "All (> 0 B)", "همه (> ۰)"),
+    REAL(32L * 1024L, "> 32 KB", "واقعی (> ۳۲ کیلوبایت)"),
     ONE_MB(1L * 1024L * 1024L, "> 1 MB", "بیش از ۱ مگابایت"),
     FIVE_MB(5L * 1024L * 1024L, "> 5 MB", "بیش از ۵ مگابایت"),
     TEN_MB(10L * 1024L * 1024L, "> 10 MB", "بیش از ۱۰ مگابایت"),

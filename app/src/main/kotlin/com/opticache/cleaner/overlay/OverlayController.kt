@@ -123,8 +123,9 @@ class OverlayController(private val context: Context) {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(44)
+            // Keep at the bottom so APP INFO header and CLEAR CACHE buttons stay unobstructed.
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(24)
         }
 
         runCatching {

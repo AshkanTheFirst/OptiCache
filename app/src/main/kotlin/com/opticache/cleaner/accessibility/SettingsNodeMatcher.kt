@@ -23,6 +23,12 @@ sealed interface MatchResult {
     data object NotFound : MatchResult
 }
 
+enum class AppMatchStatus {
+    MATCH,
+    MISMATCH,
+    UNKNOWN,
+}
+
 object SettingsNodeMatcher {
 
     val SUPPORTED_SETTINGS_PACKAGES: Set<String> = setOf(
@@ -34,6 +40,14 @@ object SettingsNodeMatcher {
         "com.huawei.systemmanager",
         "com.iqoo.secure",
         "com.vivo.settings",
+    )
+
+    private val HEADER_TITLE_VIEW_IDS = setOf(
+        "com.android.settings:id/entity_header_title",
+        "com.android.settings:id/app_name",
+        "com.samsung.android.settings:id/entity_header_title",
+        "com.miui.securitycenter:id/app_name",
+        "com.huawei.systemmanager:id/tv_app_name",
     )
 
     private val CLEAR_CACHE_VIEW_IDS = setOf(
@@ -98,6 +112,24 @@ object SettingsNodeMatcher {
         "limpiar caché",
     )
 
+    private val CACHE_ROW_LABELS = setOf(
+        "cache",
+        "حافظه پنهان",
+        "کش",
+        "ذاكرة التخزين المؤقت",
+        "önbellek",
+        "кэш",
+    )
+
+    private val CALCULATING_KEYWORDS = listOf(
+        "computing",
+        "calculating",
+        "در حال محاسبه",
+        "جاري الحساب",
+        "hesaplanıyor",
+        "вычисление",
+    )
+
     /**
      * Strict safety blacklist: any node whose combined label matches these phrases is NEVER clicked,
      * preventing accidental loss of user login/app data.
@@ -134,11 +166,15 @@ object SettingsNodeMatcher {
         "стереть данные",
     )
 
+    private val ZERO_VALUE_REGEX = Regex("^(0|0\\.0+|0,0+|۰|۰\\.۰+)\\s*(b|kb|mb|gb|بایت|کیلوبایت|مگابایت|گیگابایت)?$")
+
     fun normalize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw
             .lowercase()
             .replace('\u200c', ' ') // ZWNJ (half-space in Persian) -> space
+            .replace('\u200f', ' ')
+            .replace('\u200e', ' ')
             .replace('ي', 'ی')
             .replace('ك', 'ک')
             .replace(Regex("\\s+"), " ")
@@ -160,12 +196,103 @@ object SettingsNodeMatcher {
     fun matchesStorageLabel(raw: String?): Boolean {
         val norm = normalize(raw)
         if (norm.isEmpty() || isForbiddenText(norm)) return false
-        // Reject exact "clear cache" / "clear storage" false positives
         if (matchesClearCacheLabel(norm)) return false
         return STORAGE_KEYWORDS.any { keyword ->
             val k = normalize(keyword)
-            norm == k || norm.startsWith(k) || norm.contains(k)
+            norm == k || norm.startsWith("$k ") || norm.contains(" $k")
         }
+    }
+
+    /**
+     * Extracts the app name displayed in the Settings App Info / Storage header.
+     */
+    fun extractHeaderTitle(root: UiNodeSnapshot): String? {
+        fun dfs(node: UiNodeSnapshot): String? {
+            if (!node.isVisibleToUser) return null
+            if (node.viewId != null && node.viewId in HEADER_TITLE_VIEW_IDS) {
+                val txt = node.text?.trim()
+                if (!txt.isNullOrBlank()) return txt
+            }
+            for (child in node.children) {
+                val hit = dfs(child)
+                if (hit != null) return hit
+            }
+            return null
+        }
+        return dfs(root)
+    }
+
+    /**
+     * Checks whether the visible Settings screen actually belongs to [expectedAppName],
+     * preventing stale pages from a previous app from triggering wrong clicks or false skips.
+     */
+    fun matchAppHeader(root: UiNodeSnapshot, expectedAppName: String): AppMatchStatus {
+        val expectedNorm = normalize(expectedAppName)
+        if (expectedNorm.isEmpty()) return AppMatchStatus.UNKNOWN
+
+        val headerTitle = extractHeaderTitle(root)
+        if (headerTitle != null) {
+            val headerNorm = normalize(headerTitle)
+            if (headerNorm == expectedNorm) return AppMatchStatus.MATCH
+            if (headerNorm.length >= 2 && expectedNorm.length >= 2 &&
+                (headerNorm.contains(expectedNorm) || expectedNorm.contains(headerNorm))
+            ) {
+                return AppMatchStatus.MATCH
+            }
+            return AppMatchStatus.MISMATCH
+        }
+
+        // Fallback for ROMs without standard entity_header_title viewId:
+        // Look for an exact text node matching expectedAppName near the top of the screen.
+        fun containsExact(node: UiNodeSnapshot): Boolean {
+            if (!node.isVisibleToUser) return false
+            if (normalize(node.text) == expectedNorm) return true
+            return node.children.any { containsExact(it) }
+        }
+        return if (containsExact(root)) AppMatchStatus.MATCH else AppMatchStatus.UNKNOWN
+    }
+
+    /**
+     * Returns true if Settings is currently computing app storage/cache sizes.
+     */
+    fun isStorageCalculating(root: UiNodeSnapshot): Boolean {
+        fun dfs(node: UiNodeSnapshot): Boolean {
+            if (!node.isVisibleToUser) return false
+            val text = normalize(node.text)
+            if (text.isNotEmpty() && CALCULATING_KEYWORDS.any { text.contains(it) }) {
+                return true
+            }
+            return node.children.any { dfs(it) }
+        }
+        return dfs(root)
+    }
+
+    /**
+     * Returns true if a Cache row value explicitly displays 0 (e.g., "0 B", "0.00 B", "0 KB").
+     */
+    fun isCacheDisplayedZero(root: UiNodeSnapshot): Boolean {
+        val flat = mutableListOf<UiNodeSnapshot>()
+        fun collect(node: UiNodeSnapshot) {
+            if (!node.isVisibleToUser) return
+            flat.add(node)
+            for (c in node.children) collect(c)
+        }
+        collect(root)
+
+        for (i in flat.indices) {
+            val label = normalize(flat[i].text)
+            if (label in CACHE_ROW_LABELS) {
+                // Check next few visible text nodes for the summary value (e.g., "0 B", "0.00 B")
+                for (j in (i + 1) until minOf(i + 4, flat.size)) {
+                    val candidate = normalize(flat[j].text)
+                    if (candidate.isEmpty()) continue
+                    if (ZERO_VALUE_REGEX.matches(candidate)) return true
+                    // Stop at the next row label if it contains a real non-zero size
+                    if (candidate.any { it.isDigit() }) return false
+                }
+            }
+        }
+        return false
     }
 
     /**
@@ -231,45 +358,61 @@ object SettingsNodeMatcher {
 
     /**
      * Searches the App Info screen for the "Storage" / "Storage & cache" row to open.
+     * Prefers exact title matches over partial matches so it never clicks unrelated rows.
      */
     fun findStorageRowAction(root: UiNodeSnapshot): MatchResult {
+        var exactHit: MatchResult.ClickTarget? = null
+        var partialHit: MatchResult.ClickTarget? = null
+
         fun dfs(
             node: UiNodeSnapshot,
             path: List<Int>,
             ancestors: List<Pair<UiNodeSnapshot, List<Int>>>,
-        ): MatchResult? {
-            if (!node.isVisibleToUser) return null
+        ) {
+            if (exactHit != null || !node.isVisibleToUser) return
 
-            val combinedText = buildString {
-                if (!node.text.isNullOrBlank()) append(node.text).append(' ')
-                if (!node.contentDescription.isNullOrBlank()) append(node.contentDescription)
-            }
+            val textNorm = normalize(node.text)
+            val descNorm = normalize(node.contentDescription)
+            val combinedText = "$textNorm $descNorm".trim()
 
-            if (matchesStorageLabel(combinedText)) {
-                if (node.isClickable && node.isEnabled) {
-                    return MatchResult.ClickTarget(path, "storage-direct:${combinedText.trim()}")
+            // Skip summaries such as "382 MB/14.9 GB of internal storage used" for exact matching;
+            // only target title labels (or exact matches).
+            val isSummaryView = node.viewId == "android:id/summary"
+            val isExactTitle = !isSummaryView && STORAGE_KEYWORDS.any { normalize(it) == textNorm || normalize(it) == descNorm }
+            val isPartialMatch = !isSummaryView && matchesStorageLabel(combinedText)
+
+            if (isExactTitle || isPartialMatch) {
+                val targetPath: List<Int>? = if (node.isClickable && node.isEnabled) {
+                    path
+                } else {
+                    ancestors.asReversed().take(5)
+                        .firstOrNull { (anc, _) ->
+                            anc.isVisibleToUser && anc.isEnabled && anc.isClickable &&
+                                !isForbiddenText(anc.text) && !isForbiddenText(anc.contentDescription)
+                        }?.second
                 }
-                val clickableAncestor = ancestors.asReversed().take(5)
-                    .firstOrNull { (anc, _) ->
-                        anc.isVisibleToUser && anc.isEnabled && anc.isClickable &&
-                            !isForbiddenText(anc.text) && !isForbiddenText(anc.contentDescription)
-                    }
-                if (clickableAncestor != null) {
-                    return MatchResult.ClickTarget(
-                        clickableAncestor.second,
-                        "storage-row:${combinedText.trim()}",
+                if (targetPath != null) {
+                    val candidate = MatchResult.ClickTarget(
+                        targetPath,
+                        if (isExactTitle) "storage-exact:$combinedText" else "storage-partial:$combinedText",
                     )
+                    if (isExactTitle) {
+                        exactHit = candidate
+                        return
+                    } else if (partialHit == null) {
+                        partialHit = candidate
+                    }
                 }
             }
 
             val nextAncestors = ancestors + (node to path)
             for (i in node.children.indices) {
-                val res = dfs(node.children[i], path + i, nextAncestors)
-                if (res != null) return res
+                dfs(node.children[i], path + i, nextAncestors)
+                if (exactHit != null) return
             }
-            return null
         }
 
-        return dfs(root, emptyList(), emptyList()) ?: MatchResult.NotFound
+        dfs(root, emptyList(), emptyList())
+        return exactHit ?: partialHit ?: MatchResult.NotFound
     }
 }

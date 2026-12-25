@@ -30,8 +30,8 @@ class CleanerPreferences(context: Context) {
     }
 
     fun getThreshold(): CacheThreshold {
-        val name = prefs.getString(KEY_THRESHOLD, CacheThreshold.ANY.name)
-        return CacheThreshold.entries.firstOrNull { it.name == name } ?: CacheThreshold.ANY
+        val name = prefs.getString(KEY_THRESHOLD, CacheThreshold.REAL.name)
+        return CacheThreshold.entries.firstOrNull { it.name == name } ?: CacheThreshold.REAL
     }
 
     fun setThreshold(threshold: CacheThreshold) {

@@ -65,6 +65,8 @@ class CacheScannerRepository(
     }
 
     fun isAccessibilityServiceEnabled(): Boolean {
+        if (CacheCleanerAccessibilityService.isConnected) return true
+
         val enabled = Settings.Secure.getInt(
             context.contentResolver,
             Settings.Secure.ACCESSIBILITY_ENABLED,
